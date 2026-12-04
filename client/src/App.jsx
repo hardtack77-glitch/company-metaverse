@@ -4,6 +4,9 @@ import React, { Component, Suspense, createContext, useContext, useEffect, useMe
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Html, useGLTF, useTexture } from "@react-three/drei";
 import { POSTERS, POSTER_SPOTS } from "./posters.js";
+import InstallButton from "./InstallButton.jsx";
+import NoticePopup, { noticeHiddenToday } from "./NoticePopup.jsx";
+import DegreeApply from "./DegreeApply.jsx";
 import * as THREE from "three";
 import Shop from "./Shop.jsx";
 import Quest from "./Quest.jsx";
@@ -1773,6 +1776,15 @@ export default function App() {
   const [photoZone, setPhotoZone] = useState(null); // 지금 서 있는 사진 구역
   const [photoOpen, setPhotoOpen] = useState(false);
   const [posterView, setPosterView] = useState(null); // 크게 보는 포스터 종류
+  const [noticeOpen, setNoticeOpen] = useState(false); // 📢 입장 공지 팝업
+  const [degreeOpen, setDegreeOpen] = useState(false); // 🎓 학위연계프로그램 신청 창
+  const noticeShown = useRef(false);
+  useEffect(() => {
+    if (me?.id && !noticeShown.current) {
+      noticeShown.current = true; // 접속할 때 한 번만 (층 이동·재연결 때는 안 뜸)
+      if (!noticeHiddenToday()) setNoticeOpen(true);
+    }
+  }, [me?.id]);
   const [gossip, setGossip] = useState(null); // NPC 랜덤 말풍선 { id, text }
   const [emoteOpen, setEmoteOpen] = useState(false); // 동작 고르기 창
   const lastEmote = useRef(0);
@@ -2000,7 +2012,7 @@ export default function App() {
       : nearbyTarget?.type === "poster"
       ? { type: "poster", data: { kind: nearbyTarget.kind } }
       : null;
-  const modalOpen = !!dialog || elevatorOpen || dartOpen || !!recruiter || !!msgTarget || inboxOpen || photoOpen || !!rpsNpc || !!omokNpc || !!shellNpc || !!reactionNpc || !!empathyNpc || rankOpen || !!baseballNpc || !!memoryNpc || !!shopMode || questOpen || !!posterView;
+  const modalOpen = !!dialog || elevatorOpen || dartOpen || !!recruiter || !!msgTarget || inboxOpen || photoOpen || !!rpsNpc || !!omokNpc || !!shellNpc || !!reactionNpc || !!empathyNpc || rankOpen || !!baseballNpc || !!memoryNpc || !!shopMode || questOpen || !!posterView || noticeOpen || degreeOpen;
   const canInteract = nearby?.data && !modalOpen;
 
   /* ── 상호작용 ── */
@@ -2338,6 +2350,7 @@ export default function App() {
             </>
           )}
           {lobbyMsg && <p style={{ color: "#dc2626", fontSize: 13, margin: "12px 0 0", whiteSpace: "pre-line" }}>{lobbyMsg}</p>}
+          <InstallButton />
         </form>
       </div>
     );
@@ -2520,6 +2533,8 @@ export default function App() {
 
       {msgTarget && <NpcMessage npc={msgTarget} onClose={() => setMsgTarget(null)} />}
       {posterView && <PosterViewer kind={posterView} onClose={() => setPosterView(null)} />}
+      {degreeOpen && <DegreeApply me={{ name: me.name, empNo: account?.empNo }} onClose={() => setDegreeOpen(false)} />}
+      {noticeOpen && <NoticePopup onClose={() => setNoticeOpen(false)} />}
       {questOpen && (
         <Quest
           onClose={() => setQuestOpen(false)}
@@ -2607,6 +2622,16 @@ export default function App() {
               }}
             >
               5. 🛒 아이템 상점
+            </button>
+            <button
+              style={{ ...styles.menuBtn, background: "#fff0f7", color: "#be185d", borderColor: "#f9a8d4", fontWeight: 800 }}
+              onClick={() => {
+                setRecruiter(null);
+                if (me?.guest) openDialog("채용담당자", "학위연계프로그램 신청은 회원가입한 임직원만 할 수 있어요. 로그인하고 다시 와 주세요! 🙂");
+                else setDegreeOpen(true);
+              }}
+            >
+              6. 🎓 임직원 학위연계프로그램 신청하기
             </button>
             <div style={styles.menuNote}>1·2번은 새 창(바깥 브라우저)으로 열려요. 같은 창에서 열렸다면 뒤로 가기를 누르면 이 자리로 돌아와요.</div>
           </div>

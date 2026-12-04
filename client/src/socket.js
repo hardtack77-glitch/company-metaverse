@@ -189,5 +189,8 @@ export const questInfo = () => request("questInfo", null, SHOP_FAIL);
 export const questStart = (id) => request("questStart", id, SHOP_FAIL);
 export const questCancel = () => request("questCancel", null, SHOP_FAIL);
 
+// 🎓 임직원 학위연계프로그램 신청 (채용담당자 메뉴)
+export const degreeApply = (phone, text) => request("degreeApply", { phone, text }, SHOP_FAIL);
+
 // 📺 1층 TV 센터 소식
 export const newsInfo = () => request("newsInfo", null, { ok: false, feed: [], champs: [] });
