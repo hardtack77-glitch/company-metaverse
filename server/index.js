@@ -609,8 +609,90 @@ app.get("/admin/users", async (req, res) => {
     .join("");
   res.send(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>회원 목록</title>
 <style>body{font-family:system-ui,sans-serif;margin:16px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #ddd;padding:6px 8px;text-align:left}th{background:#f5f5f5}</style></head>
-<body><h1>👥 회원(내부 임직원) ${users.size}명</h1>${note}<p><a href="/admin/messages?key=${k}">💌 메시지함 보기</a> · <a href="/admin/roster?key=${k}">📋 사원 명단 · 회원 대조</a></p>
+<body><h1>👥 회원(내부 임직원) ${users.size}명</h1>${note}<p><a href="/admin/messages?key=${k}">💌 메시지함 보기</a> · <a href="/admin/roster?key=${k}">📋 사원 명단 · 회원 대조</a> · <a href="/admin/promo?key=${k}">🎁 12월 프로모션 현황</a></p>
 <table><tr><th>사번</th><th>이름</th><th>명단 대조</th><th>가입일</th><th>마지막 로그인</th><th></th></tr>${rows || "<tr><td colspan=6>아직 가입한 사람이 없어요.</td></tr>"}</table></body></html>`);
+});
+
+app.get("/admin/promo", (req, res) => {
+  if (!ADMIN_KEY) return res.status(403).send("관리자 키(ADMIN_KEY 환경변수)가 아직 설정되지 않았어요.");
+  if (req.query.key !== ADMIN_KEY) return res.status(403).send("관리자 키가 맞지 않아요.");
+  const k = encodeURIComponent(ADMIN_KEY);
+  const fmt = (iso) => (iso ? new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) : "-");
+  const who = (no) => ({ no, name: users.get(no)?.name || "(탈퇴/미확인)" });
+  const ws = [...wallets.values()].filter((w) => users.has(w.empNo));
+  // 출석 대상 날짜: 12/7 ~ 오늘(마감 후엔 12/31)까지
+  const days = [];
+  const today = kstDay() < ATTEND_TO ? kstDay() : ATTEND_TO;
+  for (let t = Date.parse(ATTEND_FROM + "T00:00:00Z"); ; t += 86400000) {
+    const d = new Date(t).toISOString().slice(0, 10);
+    if (d > today) break;
+    days.push(d);
+  }
+  // (기능 추가 전에 이미 다 해 둔 사람도 인정: 기록이 없으면 완료 기록·가방으로 계산)
+  for (const w of ws) {
+    const d = w.questsDone || {};
+    if (!w.allQuestsAt && QUESTS.every((q) => d[q.id])) {
+      const last = QUESTS.map((q) => d[q.id]).sort().pop();
+      if (Date.parse(last) <= PROMO_END) w.allQuestsAt = last;
+    }
+    if (!w.allEquipAt && promoOpen() && EQUIP_IDS.every((id) => equipOwned(w).has(id))) w.allEquipAt = new Date().toISOString();
+  }
+  const questGod = ws.filter((w) => w.allQuestsAt).sort((a, b) => a.allQuestsAt.localeCompare(b.allQuestsAt));
+  const itemKing = ws.filter((w) => w.allEquipAt).sort((a, b) => a.allEquipAt.localeCompare(b.allEquipAt));
+  const pointKing = ws.filter((w) => (w.promoEarned || 0) > 0).sort((a, b) => (b.promoEarned || 0) - (a.promoEarned || 0)).slice(0, 30);
+  const attend = ws
+    .map((w) => ({ w, n: days.filter((d) => w.attend?.[d]).length }))
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n);
+  const perfect = attend.filter((x) => days.length && x.n === days.length);
+  const questRows = questGod.map((w, i) => `<tr${i < 5 ? ' class="win"' : ""}><td>${i + 1}${i < 5 ? " 🎁" : ""}</td><td>${w.empNo}</td><td>${escapeHtml(who(w.empNo).name)}</td><td>${fmt(w.allQuestsAt)}</td></tr>`).join("");
+  const questProg = ws
+    .filter((w) => !w.allQuestsAt && Object.keys(w.questsDone || {}).length)
+    .map((w) => ({ w, n: QUESTS.filter((q) => w.questsDone?.[q.id]).length }))
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 20)
+    .map(({ w, n }) => `${escapeHtml(who(w.empNo).name)}(${n}/${QUESTS.length})`)
+    .join(" · ");
+  const itemRows = itemKing.map((w, i) => `<tr><td>${i + 1}</td><td>${w.empNo}</td><td>${escapeHtml(who(w.empNo).name)}</td><td>${fmt(w.allEquipAt)}</td></tr>`).join("");
+  const pointRows = pointKing.map((w, i) => `<tr${i === 0 ? ' class="win"' : ""}><td>${i + 1}${i === 0 ? " 🎁" : ""}</td><td>${w.empNo}</td><td>${escapeHtml(who(w.empNo).name)}</td><td><b>${(w.promoEarned || 0).toLocaleString()}P</b></td><td>${(w.points || 0).toLocaleString()}P</td></tr>`).join("");
+  const attendRows = attend.slice(0, 50).map(({ w, n }) => `<tr${n === days.length ? ' class="ok"' : ""}><td>${w.empNo}</td><td>${escapeHtml(who(w.empNo).name)}</td><td>${n} / ${days.length}일${n === days.length ? " ✅" : ""}</td></tr>`).join("");
+  const pool = (list) => JSON.stringify(list.map((w) => `${who(w.empNo).name}(${w.empNo})`)).replace(/</g, "\\u003c");
+  const status = promoOpen() ? `진행 중 · 마감 ${fmt(new Date(PROMO_END).toISOString())}` : "⛔ 마감됨 (12/31 기준 결과 고정)";
+  res.send(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>12월 프로모션 현황</title>
+<style>body{font-family:system-ui,sans-serif;margin:16px;max-width:900px}table{border-collapse:collapse;width:100%;font-size:14px;margin:6px 0 4px}td,th{border:1px solid #ddd;padding:6px 8px;text-align:left}th{background:#f5f5f5}
+h2{margin:26px 0 4px}.note{color:#555;font-size:13px;margin:2px 0}.win td{background:#fff7d6;font-weight:700}.ok td{background:#e9fbe9}
+button{background:#e6007e;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:700;font-size:14px}.pick{font-size:16px;font-weight:800;color:#b45309;margin:6px 0}</style></head>
+<body><h1>🎁 12월 오픈 프로모션 현황</h1><p class="note">${status} · 지금 ${fmt(new Date().toISOString())} · 회원 ${users.size}명</p>
+<p><a href="/admin/users?key=${k}">👥 회원 목록</a> · <a href="/admin/messages?key=${k}">💌 메시지함</a></p>
+
+<h2>1. 📜 퀘스트신 — 선착순 5명</h2><p class="note">퀘스트 ${QUESTS.length}개를 모두 완료한 순서 (마지막 퀘스트 완료 시각 기준). 노란 줄 = 선물 대상</p>
+<table><tr><th>순위</th><th>사번</th><th>이름</th><th>모두 완료한 시각</th></tr>${questRows || "<tr><td colspan=4>아직 없어요.</td></tr>"}</table>
+${questProg ? `<p class="note">진행 중: ${questProg}</p>` : ""}
+
+<h2>2. 🛍️ 아이템왕 — 추첨 3명</h2><p class="note">장착형 아이템 ${EQUIP_IDS.length}종(골드 헤드셋·공룡 펫·미니 선풍기·황금새)을 모두 구매한 사람 (구매 후 되팔아도 인정)</p>
+<table><tr><th>#</th><th>사번</th><th>이름</th><th>모두 구매한 시각</th></tr>${itemRows || "<tr><td colspan=4>아직 없어요.</td></tr>"}</table>
+<button onclick="draw('item',3)">🎲 3명 추첨</button><div class="pick" id="item"></div>
+
+<h2>3. 💰 포인트왕 — 1명</h2><p class="note">기간 동안 <b>얻은 포인트</b>(보물·게임 승리·퀘스트 보상 합계, 시작 500P·아이템 되팔기·다트 티켓 당첨 제외) 순. 참고로 지금 보유 포인트도 함께 표시해요.</p>
+<table><tr><th>순위</th><th>사번</th><th>이름</th><th>얻은 포인트</th><th>보유 포인트</th></tr>${pointRows || "<tr><td colspan=5>아직 없어요.</td></tr>"}</table>
+
+<h2>4. 📅 근태왕 — 추첨 1명</h2><p class="note">12/7 ~ 12/31 매일 접속 (로그인 상태로 들어오면 그날 출석). 지금까지 대상 날짜 ${days.length}일${days.length ? ` (${days[0]} ~ ${days[days.length - 1]})` : " — 12/7부터 집계"} · 초록 줄 = 하루도 안 빠진 사람</p>
+<table><tr><th>사번</th><th>이름</th><th>출석</th></tr>${attendRows || "<tr><td colspan=3>아직 없어요.</td></tr>"}</table>
+<button onclick="draw('attend',1)">🎲 1명 추첨</button><div class="pick" id="attend"></div>
+
+<script>
+const POOLS = { item: ${pool(itemKing)}, attend: ${pool(perfect.map((x) => x.w))} };
+function draw(id, n) {
+  const list = POOLS[id].slice();
+  if (!list.length) return (document.getElementById(id).textContent = "추첨할 대상이 아직 없어요.");
+  const out = [];
+  while (out.length < n && list.length) {
+    const r = crypto.getRandomValues(new Uint32Array(1))[0] % list.length;
+    out.push(list.splice(r, 1)[0]);
+  }
+  document.getElementById(id).textContent = "🎉 당첨: " + out.join(", ") + "  (" + new Date().toLocaleString("ko-KR") + " 추첨 · 대상 " + POOLS[id].length + "명)";
+}
+</script></body></html>`);
 });
 
 /* ───────── 📺 센터 소식 (1층 엘리베이터 통로 TV) ─────────
@@ -710,10 +792,40 @@ const walletView = (w) => ({
   gameLeft: gamesLeft(w).reduce((s, g) => s + gameReward(g), 0),
   gameToday: Object.keys(GAME_WIN).map((g) => ({ game: g, name: GAME_KO[g], reward: gameReward(g), rule: GAME_WIN_RULE[g], done: !!w.dayWins[g] })),
 });
+/* ───────── 🎁 12월 오픈 프로모션 기록 (관리자 페이지 /admin/promo) ─────────
+   1. 퀘스트신: 퀘스트 8개 모두 완료 → 완료 시각 순 선착순 5명
+   2. 아이템왕: 장착형 아이템 4종 모두 구매한 사람 중 추첨 3명
+   3. 포인트왕: 기간 동안 얻은 포인트(promoEarned)가 가장 많은 1명 (보유 포인트도 함께 표시)
+   4. 근태왕: 12/7 ~ 12/31 하루도 빠짐없이 접속한 사람 중 추첨 1명
+   - 12/31 23:59:59(한국시간)가 지나면 더 이상 기록하지 않음 → 마감 기준 결과가 그대로 남음 */
+const PROMO_END = Date.parse("2026-12-31T23:59:59+09:00");
+const ATTEND_FROM = "2026-12-07";
+const ATTEND_TO = "2026-12-31";
+const promoOpen = () => Date.now() <= PROMO_END;
+const EQUIP_IDS = Object.values(ITEM_CATALOG).filter((i) => i.type === "equipment").map((i) => i.id);
+function promoAttend(w) {
+  if (!promoOpen() || !w) return;
+  const d = kstDay();
+  if (d < ATTEND_FROM || d > ATTEND_TO) return;
+  w.attend ||= {};
+  if (w.attend[d]) return;
+  w.attend[d] = true;
+  saveWallet(w);
+}
+const equipOwned = (w) => new Set([...(w.equipBought || []), ...EQUIP_IDS.filter((id) => w.bag?.[id] > 0)]);
+function promoEquipBought(w, itemId) {
+  if (!promoOpen() || !EQUIP_IDS.includes(itemId)) return;
+  const set = equipOwned(w);
+  set.add(itemId);
+  w.equipBought = [...set];
+  if (!w.allEquipAt && EQUIP_IDS.every((id) => set.has(id))) w.allEquipAt = new Date().toISOString();
+}
+
 function addPoints(p, amount, reason) {
   const w = getWallet(p.empNo);
   if (!w || amount <= 0) return 0;
   w.points += amount;
+  if (promoOpen()) w.promoEarned = (w.promoEarned || 0) + amount; // 포인트왕: 얻은 포인트 (보물·게임·퀘스트)
   saveWallet(w);
   io.to(p.id).emit("wallet", { ...walletView(w), gained: amount, reason });
   return amount;
@@ -760,6 +872,7 @@ function questEvent(p, ev) {
   const q = QUEST_BY_ID[w.quest.id];
   if (questComplete(w.quest)) {
     (w.questsDone ||= {})[q.id] = new Date().toISOString();
+    if (promoOpen() && !w.allQuestsAt && QUESTS.every((x) => w.questsDone[x.id])) w.allQuestsAt = w.questsDone[q.id]; // 퀘스트신
     w.quest = null;
     saveWallet(w);
     setPlayerQuest(p, null);
@@ -1002,6 +1115,7 @@ io.on("connection", (socket) => {
     }
     if (member) player.equipped = { ...getWallet(member.empNo).equipped }; // 장착 아이템은 다른 사람에게도 보임
     if (member) player.quest = questTitle(getWallet(member.empNo)); // 진행 중 퀘스트 → 머리 위 표시
+    if (member) promoAttend(getWallet(member.empNo)); // 근태왕: 오늘 접속
     players.set(socket.id, player);
     socket.join(player.floor);
     syncBuffs(player); // 남아 있는 아이템 효과 복원
@@ -1527,6 +1641,7 @@ io.on("connection", (socket) => {
     if (w.points < item.buyPrice) return reply({ ok: false, message: `포인트가 부족해요! (보유 ${w.points}P / 필요 ${item.buyPrice}P)` });
     w.points -= item.buyPrice;
     w.bag[itemId] = (w.bag[itemId] || 0) + 1;
+    promoEquipBought(w, itemId); // 아이템왕
     saveWallet(w);
     console.log(`[상점] ${p.name}(${p.empNo}) 구매 ${item.name} -${item.buyPrice}P → ${w.points}P`);
     reply({ ok: true, wallet: walletView(w), message: `🛒 ${item.name} 구매 완료! (-${item.buyPrice}P)` });
@@ -1669,6 +1784,11 @@ io.on("connection", (socket) => {
 });
 
 await initStorage();
+// 근태왕: 자정을 넘겨 계속 접속해 있는 사람도 새 날짜로 출석 기록 (10분마다)
+setInterval(() => {
+  for (const p of players.values()) if (p.empNo) promoAttend(getWallet(p.empNo));
+}, 10 * 60 * 1000);
+
 function resetTreasuresIfNewWeek() {
   const start = treasureRoundStart();
   if (start === treasureRound) return;
