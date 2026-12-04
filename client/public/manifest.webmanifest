@@ -1,0 +1,17 @@
+{
+  "name": "U+ 대구센터 메타버스",
+  "short_name": "대구센터 메타버스",
+  "description": "LG유플러스 대구고객센터 가상 오피스 — 보물찾기·미니게임·퀘스트",
+  "start_url": "/?source=homescreen",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#111827",
+  "theme_color": "#e6007e",
+  "lang": "ko",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
