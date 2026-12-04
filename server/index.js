@@ -92,6 +92,7 @@ if (fs.existsSync(CLIENT_DIST)) {
     express.static(CLIENT_DIST, {
       setHeaders: (res, file) => {
         if (file.endsWith(".glb")) res.setHeader("Cache-Control", "public, max-age=86400");
+        else if (file.endsWith("sw.js") || file.endsWith(".webmanifest")) res.setHeader("Cache-Control", "no-cache"); // 바로가기(앱) 설정은 항상 최신
         else if (file.includes(`${path.sep}assets${path.sep}`)) res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
       },
     })
@@ -609,7 +610,7 @@ app.get("/admin/users", async (req, res) => {
     .join("");
   res.send(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>회원 목록</title>
 <style>body{font-family:system-ui,sans-serif;margin:16px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #ddd;padding:6px 8px;text-align:left}th{background:#f5f5f5}</style></head>
-<body><h1>👥 회원(내부 임직원) ${users.size}명</h1>${note}<p><a href="/admin/messages?key=${k}">💌 메시지함 보기</a> · <a href="/admin/roster?key=${k}">📋 사원 명단 · 회원 대조</a> · <a href="/admin/promo?key=${k}">🎁 12월 프로모션 현황</a></p>
+<body><h1>👥 회원(내부 임직원) ${users.size}명</h1>${note}<p><a href="/admin/messages?key=${k}">💌 메시지함 보기</a> · <a href="/admin/roster?key=${k}">📋 사원 명단 · 회원 대조</a> · <a href="/admin/promo?key=${k}">🎁 12월 프로모션 현황</a> · <a href="/admin/degree?key=${k}">🎓 학위연계 신청</a></p>
 <table><tr><th>사번</th><th>이름</th><th>명단 대조</th><th>가입일</th><th>마지막 로그인</th><th></th></tr>${rows || "<tr><td colspan=6>아직 가입한 사람이 없어요.</td></tr>"}</table></body></html>`);
 });
 
@@ -693,6 +694,47 @@ function draw(id, n) {
   document.getElementById(id).textContent = "🎉 당첨: " + out.join(", ") + "  (" + new Date().toLocaleString("ko-KR") + " 추첨 · 대상 " + POOLS[id].length + "명)";
 }
 </script></body></html>`);
+});
+
+/* ───────── 🎓 임직원 학위연계프로그램 신청 (채용담당자 메뉴) ─────────
+   - 회원이 문의사항을 남기면 Firestore "degreeApplications" 에 저장
+   - 관리자 페이지 /admin/degree?key=관리자키 에서 확인 · 연락 완료 표시 · 엑셀(CSV) 받기 */
+const degreeApps = []; // { id, empNo, name, phone, text, at, done }
+function saveDegree(a) {
+  if (db) db.collection("degreeApplications").doc(a.id).set(a).catch((e) => console.error("학위연계 신청 저장 실패:", e.message));
+}
+app.get("/admin/degree", (req, res) => {
+  if (!ADMIN_KEY) return res.status(403).send("관리자 키(ADMIN_KEY 환경변수)가 아직 설정되지 않았어요.");
+  if (req.query.key !== ADMIN_KEY) return res.status(403).send("관리자 키가 맞지 않아요.");
+  const k = encodeURIComponent(ADMIN_KEY);
+  const fmt = (iso) => (iso ? new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) : "-");
+  const t = String(req.query.toggle || "");
+  const hit = degreeApps.find((a) => a.id === t);
+  if (hit) {
+    hit.done = hit.done ? null : new Date().toISOString();
+    saveDegree(hit);
+    return res.redirect(`/admin/degree?key=${k}`);
+  }
+  const list = [...degreeApps].sort((a, b) => (a.at < b.at ? 1 : -1));
+  if (req.query.format === "csv") {
+    const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const csv = ["신청일시,사번,이름,연락처,문의내용,연락완료"]
+      .concat(list.map((a) => [fmt(a.at), a.empNo, a.name, a.phone, a.text, a.done ? fmt(a.done) : ""].map(q).join(",")))
+      .join("\r\n");
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="degree_applications.csv"');
+    return res.send("\ufeff" + csv);
+  }
+  const rows = list
+    .map((a) => `<tr${a.done ? ' class="done"' : ""}><td>${fmt(a.at)}</td><td>${a.empNo}</td><td>${escapeHtml(a.name)}</td><td>${escapeHtml(a.phone || "-")}</td><td style="white-space:pre-wrap">${escapeHtml(a.text)}</td>
+      <td><a href="?key=${k}&toggle=${a.id}">${a.done ? "✅ " + fmt(a.done) : "연락 완료 표시"}</a></td></tr>`)
+    .join("");
+  const waiting = list.filter((a) => !a.done).length;
+  res.send(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>학위연계프로그램 신청</title>
+<style>body{font-family:system-ui,sans-serif;margin:16px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #ddd;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f5f5f5}.done td{color:#888;background:#f6fff6}</style></head>
+<body><h1>🎓 2027 임직원 학위연계프로그램 신청</h1><p>전체 ${list.length}건 · <b style="color:#e6007e">연락 대기 ${waiting}건</b> · <a href="?key=${k}&format=csv">엑셀(CSV)로 받기</a></p>
+<p><a href="/admin/users?key=${k}">👥 회원 목록</a> · <a href="/admin/promo?key=${k}">🎁 12월 프로모션 현황</a> · <a href="/admin/messages?key=${k}">💌 메시지함</a></p>
+<table><tr><th>신청일시</th><th>사번</th><th>이름</th><th>연락처</th><th>문의 내용</th><th>연락</th></tr>${rows || "<tr><td colspan=6>아직 신청이 없어요.</td></tr>"}</table></body></html>`);
 });
 
 /* ───────── 📺 센터 소식 (1층 엘리베이터 통로 TV) ─────────
@@ -1007,6 +1049,9 @@ async function initStorage() {
     const msgSnap = await db.collection("npcMessages").orderBy("at").limitToLast(3000).get();
     msgSnap.forEach((doc) => addMessage(doc.data()));
     console.log(`✅ NPC 메시지: ${msgSnap.size}건 복원`);
+    const degSnap = await db.collection("degreeApplications").get();
+    degSnap.forEach((doc) => degreeApps.push(doc.data()));
+    console.log(`✅ 학위연계 신청: ${degSnap.size}건 복원`);
   } catch (err) {
     db = null;
     console.error("⚠️ Firestore 연결 실패 → 메모리 저장으로 계속:", err.message);
@@ -1578,6 +1623,22 @@ io.on("connection", (socket) => {
   socket.on("newsInfo", (_, ack) => {
     if (typeof ack === "function") ack({ ok: true, feed: newsFeed, champs: weeklyChamps() });
   });
+  let lastDegreeAt = 0;
+  socket.on("degreeApply", ({ phone, text } = {}, ack) => {
+    const reply = typeof ack === "function" ? ack : () => {};
+    const p = member(reply);
+    if (!p) return;
+    const body = clean(text, 500);
+    if (!body) return reply({ ok: false, message: "문의 내용을 입력해 주세요." });
+    if (Date.now() - lastDegreeAt < 30000) return reply({ ok: false, message: "조금 뒤에 다시 보내 주세요. (30초에 한 번)" });
+    lastDegreeAt = Date.now();
+    const a = { id: crypto.randomUUID(), empNo: p.empNo, name: p.name, phone: clean(phone, 30), text: body, at: new Date().toISOString(), done: null };
+    degreeApps.push(a);
+    saveDegree(a);
+    console.log(`[학위연계] ${p.name}(${p.empNo}) 신청 접수`);
+    reply({ ok: true, message: "신청이 접수됐어요! 담당자가 확인한 뒤 실제로 연락드릴게요. 🎓" });
+  });
+
   socket.on("questInfo", (_, ack) => {
     const reply = typeof ack === "function" ? ack : () => {};
     const p = member(reply);
