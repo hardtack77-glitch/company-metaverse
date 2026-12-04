@@ -736,7 +736,7 @@ function awardGame(p, game, g) {
   return addPoints(p, amt, `${label} 승리 보상`);
 }
 
-/* ───────── 📜 퀘스트 (1층 김지연 센터장) ─────────
+/* ───────── 📜 퀘스트 (1층 허유경 센터장) ─────────
    - 지갑(w)에 진행 중 퀘스트 w.quest = { id, startedAt, progress[] }, 완료 기록 w.questsDone = { id: 완료일시 }
    - 한 번에 1개만 진행 · 퀘스트마다 1번만 완료 · 진행 중이면 머리 위에 "퀘스트 수행중" */
 function questView(w) {
@@ -1478,7 +1478,7 @@ io.on("connection", (socket) => {
     const w = getWallet(p.empNo);
     if (!q) return reply({ ok: false, message: "없는 퀘스트예요." });
     if (p.floor !== QUEST_GIVER.floor || dist2D(p.position, QUEST_GIVER.position) > QUEST_GIVER.range)
-      return reply({ ok: false, message: "1층 김지연 센터장님 앞에서 받을 수 있어요." });
+      return reply({ ok: false, message: "1층 허유경 센터장님 앞에서 받을 수 있어요." });
     if (w.questsDone?.[q.id]) return reply({ ok: false, message: "이미 완료한 퀘스트예요." });
     if (w.quest && QUEST_BY_ID[w.quest.id]) return reply({ ok: false, message: `지금 [${QUEST_BY_ID[w.quest.id].title}] 퀘스트를 하고 있어요. 한 번에 1개만 할 수 있어요.` });
     w.quest = { id: q.id, startedAt: new Date().toISOString(), progress: [] };
