@@ -1,4 +1,4 @@
-// 📜 퀘스트 창 (1층 김지연 센터장에게서 받기 · 한 번에 1개)
+// 📜 퀘스트 창 (1층 허유경 센터장에게서 받기 · 한 번에 1개)
 import { useEffect, useState } from "react";
 import { questInfo, questStart, questCancel } from "./socket.js";
 
@@ -32,7 +32,7 @@ export default function Quest({ onClose, onChange }) {
     <div style={S.backdrop}>
       <div style={S.panel}>
         <div style={S.head}>
-          <b>📜 김지연 센터장의 퀘스트</b>
+          <b>📜 허유경 센터장의 퀘스트</b>
           <button style={S.x} onClick={onClose} aria-label="닫기">
             ✕
           </button>

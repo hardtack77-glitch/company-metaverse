@@ -195,7 +195,7 @@ STAFF.push(
     ],
   },
   {
-    id: "staff_1F_윤규리", floor: "1F", name: "윤규리 강사", ...look("윤규리"),
+    id: "staff_1F_이정민", floor: "1F", name: "이정민 강사", ...look("윤규리"), // 겉모습은 예전 그대로
     position: [15.4, 0, -8.05], rotationY: 0, // 전산강의장1 교수대 뒤 (교육생 쪽을 바라봄)
     dialog: [
       "전산강의장1은 상담석처럼 모니터와 PC로 실제 상담 시스템을 실습하는 곳이에요.",
@@ -252,6 +252,8 @@ STAFF.push(
   six("이영재", "실장", { position: [0.57, 0, -5.85], rotationY: SEAT_W, pose: "sit" }, pickLines(LINES.chief, "이영재")),
   six("오연지", "프로", { position: [0.57, 0, -4.55], rotationY: SEAT_W, pose: "sit" },
     ["고객의 목소리에 귀 기울이는 중이에요!", "공감 한마디가 통화를 바꿔요. 오늘도 화이팅!"]),
+  { ...six("윤규리", "프로", { position: [2.53, 0, -4.55], rotationY: -SEAT_W, pose: "sit" }, // 오연지 프로 맞은편 (동쪽 자리)
+    ["고객 한 분 한 분께 진심을 다하고 있어요!", "웃으면서 통화하면 목소리에도 미소가 담겨요 :)"]), model: LONG },
   six("오정대", "강사", { position: [3.92, 0, -5.85], rotationY: SEAT_W, pose: "sit" },
     ["신입 상담사 교육을 맡고 있어요. 궁금한 건 언제든 물어보세요!", ...pickLines(LINES.coach, "오정대", 1)], true),
   six("최숙영", "과장", { path: W6([[3.22, 3.4], [3.22, 9.75], [-0.15, 9.75], [-0.15, 4.3], [-0.15, 9.75], [3.22, 9.75]]) },

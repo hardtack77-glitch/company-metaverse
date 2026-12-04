@@ -125,7 +125,7 @@ const ELEVATOR_DISTANCE = 2.0; // 엘리베이터 버튼이 뜨는 거리 (서�
 const BASE_NPCS = [
   {
     // 1층 로비 가운데, 정문(남쪽)을 바라보고 맞이함
-    id: "npc_1f_center_head", floor: "1F", name: "김지연 센터장", model: "Character_Female_LongHair", color: "#e6007e",
+    id: "npc_1f_center_head", floor: "1F", name: "허유경 센터장", model: "Character_Female_LongHair", color: "#e6007e",
     position: [-1.2, 0, 5.8], rotationY: 0,
     dialog: [
       "안녕하세요, 대구고객센터에 오신 것을 환영합니다.",
@@ -197,7 +197,7 @@ const DESK_GUIDE = [
   },
   {
     key: "quest", label: "📜 퀘스트", lines: [
-      "로비 가운데 김지연 센터장님께 말을 걸면 퀘스트를 받을 수 있어요 (회원 전용).",
+      "로비 가운데 허유경 센터장님께 말을 걸면 퀘스트를 받을 수 있어요 (회원 전용).",
       "퀘스트는 한 번에 1개만 할 수 있어요. 하는 동안 머리 위에 '📜 퀘스트 수행중'이 뜨고, 왼쪽 위에 진행 상황이 보여요.",
       "공감을 넘어 감동으로(1)~(4): 강사·코치·팀장·실장님 모두에게 '💌 메시지 남기기'로 감사인사를 남기면 각 500P!",
       "허유경 센터장을 이겨라(오목 승리) 1,000P · 게임의 신(실장님 게임 모두 승리) 300P · 다트의 달인(300점) 500P · 다트의 신(400점) 1,000P",
