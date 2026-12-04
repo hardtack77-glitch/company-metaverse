@@ -2,7 +2,8 @@
 // 1F / 6F / 7F·8F·9F(상담실) 층 전환(엘리베이터) + 층별 블렌더 .glb 맵 + NPC + 보물찾기
 import React, { Component, Suspense, createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Html, useGLTF } from "@react-three/drei";
+import { Html, useGLTF, useTexture } from "@react-three/drei";
+import { POSTERS, POSTER_SPOTS } from "./posters.js";
 import * as THREE from "three";
 import Shop from "./Shop.jsx";
 import Quest from "./Quest.jsx";
@@ -150,6 +151,16 @@ const BASE_NPCS = [
 const NPCS = [...BASE_NPCS, ...STAFF_NPCS, ...RECRUITERS];
 // 🛎️ 1층 안내데스크 매니저의 게임 안내 (버튼으로 주제 고르기 · 한 줄 = 한 페이지)
 const DESK_GUIDE = [
+  {
+    key: "event", label: "🎁 12월 이벤트", lines: [
+      "U+ 대구센터 메타버스 오픈 이벤트! 12월 31일까지 놀면서 선물 받아 가세요. 🎁 (회원가입한 임직원 대상)",
+      "📜 퀘스트신: 퀘스트 8개를 모두 완료한 선착순 5명께 선물! 퀘스트는 로비 가운데 허유경 센터장님께 말을 걸면 받을 수 있어요.",
+      "🛍️ 아이템왕: 장착형 아이템 4종(골드 헤드셋·공룡 펫·미니 선풍기·황금새)을 모두 구매한 분 중 추첨 3명!",
+      "💰 포인트왕: 12/31 마감 기준 포인트를 가장 많이 획득한 1명! ✅ 근태왕: 12/7~12/31 하루도 빠짐없이 접속한 분 중 추첨 1명!",
+      "🎓 그리고 2027 임직원 학위연계프로그램 신청을 받고 있어요! 1차 설명회는 12/17 18:10~18:30 (다과 제공). 문의는 김승현 마스터(hardtack77)에게!",
+      "자세한 내용은 엘리베이터 홀과 정문 옆 벽의 포스터에서 볼 수 있어요. 가까이 가서 '포스터 보기'를 눌러 보세요! 🖼️",
+    ],
+  },
   {
     key: "start", label: "🕹️ 기본 조작", lines: [
       "왼쪽 아래 동그란 조이스틱을 밀면 걸어 다녀요. PC에서는 방향키나 WASD도 돼요.",
@@ -646,6 +657,58 @@ function Elevator({ position, floor, showDoors }) {
   );
 }
 
+// 🖼️ 벽에 붙은 홍보 포스터 (가까이 가면 "포스터 보기")
+function WallPoster({ spot }) {
+  const tex = useTexture(POSTERS[spot.kind].img);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  const w = spot.width;
+  const h = w * 1.4142; // A3 세로 비율
+  return (
+    <group position={spot.position} rotation-y={spot.rot}>
+      <mesh position-z={0.004}>
+        <boxGeometry args={[w + 0.05, h + 0.05, 0.012]} />
+        <meshStandardMaterial color="#2b2b2b" />
+      </mesh>
+      <mesh position-z={0.012}>
+        <planeGeometry args={[w, h]} />
+        <meshBasicMaterial map={tex} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
+// 포스터 크게 보기 (두 장을 탭으로 넘겨 보기 · 그림을 누르면 확대)
+const NPC_GOSSIP = [
+  "센터장님과 대화하면 퀘스트를 할 수 있는데, 완료하면 선물을 준대! 🎁",
+  "27년도 임직원 학위연계 프로그램 신청받는다고 하던데… 나도 신청해 볼까? 🎓",
+];
+function PosterViewer({ kind, onClose }) {
+  const [cur, setCur] = useState(kind);
+  const [zoom, setZoom] = useState(false);
+  return (
+    <div style={styles.posterBack} onClick={onClose}>
+      <div style={styles.posterTabs} onClick={(e) => e.stopPropagation()}>
+        {Object.entries(POSTERS).map(([k, p]) => (
+          <button key={k} style={{ ...styles.posterTab, ...(k === cur ? styles.posterTabOn : null) }} onClick={() => (setCur(k), setZoom(false))}>
+            {k === "quest" ? "🎁 오픈 이벤트" : k === "degree" ? "🎓 학위연계프로그램" : p.title}
+          </button>
+        ))}
+        <button style={styles.posterClose} onClick={onClose} aria-label="닫기">✕</button>
+      </div>
+      <div style={styles.posterScroll} onClick={(e) => e.stopPropagation()}>
+        <img
+          src={POSTERS[cur].img}
+          alt={POSTERS[cur].title}
+          style={{ ...styles.posterImg, ...(zoom ? { width: "200%", maxWidth: "none", maxHeight: "none" } : null) }}
+          onClick={() => setZoom((z) => !z)}
+        />
+      </div>
+      <div style={styles.posterHint}>그림을 누르면 {zoom ? "원래 크기로" : "크게"} 볼 수 있어요</div>
+    </div>
+  );
+}
+
 // 노란 보물 상자
 function Treasure({ t }) {
   const ref = useRef();
@@ -713,7 +776,7 @@ function GoldenGlow() {
 const NPC_LIVE = {};
 const NPC_WALK_SPEED = 0.8; // m/s
 const STILL = { current: 0 };
-function Npc({ npc, myPosRef }) {
+function Npc({ npc, myPosRef, bubble }) {
   const g = useRef();
   const speedRef = useRef(0);
   const start = npc.path ? Math.floor((npc.pathOffset || 0) * npc.path.length) % npc.path.length : 0;
@@ -763,6 +826,7 @@ function Npc({ npc, myPosRef }) {
           model={npc.model}
           pose={npc.pose}
           isNpc
+          bubble={bubble}
           {...(npc.dev ? DEV_LOOK : null)}
         />
         {npc.dev && <GoldenGlow />}
@@ -786,7 +850,7 @@ function NearbyWatcher({ myPosRef, targets, onNearby }) {
       const pos = (t.live && NPC_LIVE[t.id]) || t.position;
       const d = Math.hypot(p.x - pos[0], p.z - pos[2]);
       if (d <= t.range && d / t.range < bestScore) {
-        best = { type: t.type, id: t.id };
+        best = { type: t.type, id: t.id, kind: t.kind };
         bestScore = d / t.range;
       }
     }
@@ -1708,6 +1772,8 @@ export default function App() {
   const [inboxUnread, setInboxUnread] = useState(0);
   const [photoZone, setPhotoZone] = useState(null); // 지금 서 있는 사진 구역
   const [photoOpen, setPhotoOpen] = useState(false);
+  const [posterView, setPosterView] = useState(null); // 크게 보는 포스터 종류
+  const [gossip, setGossip] = useState(null); // NPC 랜덤 말풍선 { id, text }
   const [emoteOpen, setEmoteOpen] = useState(false); // 동작 고르기 창
   const lastEmote = useRef(0);
   const highfive = useRef({}); // id → 하이파이브 시각 (둘이 동시에 하면 성공)
@@ -1882,6 +1948,25 @@ export default function App() {
 
   /* ── 지금 층에 있는 것들 ── */
   const floorNpcs = NPCS.filter((n) => n.floor === floor);
+  // 💬 가까이 있는 NPC 가 가끔 이벤트 소식을 말풍선으로 (8~14초마다 한 명, 6초 동안)
+  useEffect(() => {
+    let t1, t2;
+    const tick = () => {
+      const p = myPosRef.current;
+      const near = NPCS.filter((n) => n.floor === floor && !n.menu).filter((n) => {
+        const pos = NPC_LIVE[n.id] || n.position || n.path?.[0];
+        return pos && Math.hypot(p.x - pos[0], p.z - pos[2]) < 12;
+      });
+      if (near.length) {
+        const n = near[Math.floor(Math.random() * near.length)];
+        setGossip({ id: n.id, text: NPC_GOSSIP[Math.floor(Math.random() * NPC_GOSSIP.length)] });
+        t2 = setTimeout(() => setGossip(null), 6000);
+      }
+      t1 = setTimeout(tick, 8000 + Math.random() * 6000);
+    };
+    t1 = setTimeout(tick, 4000);
+    return () => (clearTimeout(t1), clearTimeout(t2), setGossip(null));
+  }, [floor]); // eslint-disable-line
   const crowd = useMemo(() => (COUNSEL_FLOORS.includes(floor) ? seatedWorkers(floor) : floor === "1F" ? classroomWorkers() : []), [floor]);
   const allFloorTreasures = treasures.filter((t) => t.floor === floor && !t.foundByMe && !t.claimed);
   // 숨은 보물(hidden)은 U+ 5G 보물 위치 스캐너를 켠 동안만 보이고 열 수 있음
@@ -1896,6 +1981,7 @@ export default function App() {
       ...(elevatorPos ? [{ type: "elevator", id: floor, position: elevatorPos, range: ELEVATOR_DISTANCE }] : []),
       ...(stairPos ? [{ type: "stairs", id: floor, position: stairPos, range: STAIR_DISTANCE }] : []),
       ...(floor === DART_SPOT.floor ? [{ type: "dart", id: "dart", position: DART_SPOT.position, range: DART_SPOT.range }] : []),
+      ...POSTER_SPOTS.filter((p) => p.floor === floor).map((p, i) => ({ type: "poster", id: `${p.kind}-${i}`, kind: p.kind, position: [p.position[0], 0, p.position[2]], range: 1.6 })),
     ],
     [floor, treasures, world, me?.equipped?.pet, radarOn] // eslint-disable-line
   );
@@ -1911,8 +1997,10 @@ export default function App() {
       ? { type: "stairs", data: { floor } }
       : nearbyTarget?.type === "dart" && floor === DART_SPOT.floor
       ? { type: "dart", data: {} }
+      : nearbyTarget?.type === "poster"
+      ? { type: "poster", data: { kind: nearbyTarget.kind } }
       : null;
-  const modalOpen = !!dialog || elevatorOpen || dartOpen || !!recruiter || !!msgTarget || inboxOpen || photoOpen || !!rpsNpc || !!omokNpc || !!shellNpc || !!reactionNpc || !!empathyNpc || rankOpen || !!baseballNpc || !!memoryNpc || !!shopMode || questOpen;
+  const modalOpen = !!dialog || elevatorOpen || dartOpen || !!recruiter || !!msgTarget || inboxOpen || photoOpen || !!rpsNpc || !!omokNpc || !!shellNpc || !!reactionNpc || !!empathyNpc || rankOpen || !!baseballNpc || !!memoryNpc || !!shopMode || questOpen || !!posterView;
   const canInteract = nearby?.data && !modalOpen;
 
   /* ── 상호작용 ── */
@@ -1952,6 +2040,7 @@ export default function App() {
     else if (nearby.type === "elevator") setElevatorOpen(true);
     else if (nearby.type === "stairs") setElevatorOpen("stairs");
     else if (nearby.type === "dart") setDartOpen(true);
+    else if (nearby.type === "poster") setPosterView(nearby.data.kind);
   };
 
   const pickUp = async (target) => {
@@ -2261,6 +2350,7 @@ export default function App() {
     elevator: ["#2563eb", "🛗\n층간 이동"],
     stairs: ["#16a34a", "🚶\n층간 이동"],
     dart: ["#ef4444", "🎯\n다트 게임"],
+    poster: ["#e6007e", "🖼️\n포스터 보기"],
   };
 
   /* ── 3D 화면 ── */
@@ -2291,7 +2381,10 @@ export default function App() {
         {elevatorPos && <Elevator position={elevatorPos} floor={floor} showDoors={maps[floor] === false} />}
         {stairPos && maps[floor] !== false && <StairMarker position={stairPos} floor={floor} />}
         {floorNpcs.map((n) => (
-          <Npc key={n.id} npc={n} myPosRef={myPosRef} />
+          <Npc key={n.id} npc={n} myPosRef={myPosRef} bubble={gossip?.id === n.id ? gossip.text : null} />
+        ))}
+        {POSTER_SPOTS.filter((p) => p.floor === floor).map((p, i) => (
+          <WallPoster key={`${floor}-${i}`} spot={p} />
         ))}
         {(COUNSEL_FLOORS.includes(floor) || floor === "1F") && maps[floor] && <SeatedCrowd workers={crowd} />}
         {floor === "1F" && <NewsTV position={[-5.45, 1.61, 4.828]} />}
@@ -2426,6 +2519,7 @@ export default function App() {
       {!dialog && !recruiter && <ChatLog lines={chatLines} myId={me.id} floor={floor} />}
 
       {msgTarget && <NpcMessage npc={msgTarget} onClose={() => setMsgTarget(null)} />}
+      {posterView && <PosterViewer kind={posterView} onClose={() => setPosterView(null)} />}
       {questOpen && (
         <Quest
           onClose={() => setQuestOpen(false)}
@@ -2725,6 +2819,14 @@ const styles = {
   actionBtn: { position: "absolute", right: 24, bottom: "calc(290px + env(safe-area-inset-bottom))", width: 100, height: 100, borderRadius: "50%", border: "3px solid #fff", color: "#fff", fontSize: 15, fontWeight: 800, lineHeight: 1.35, whiteSpace: "pre-line", boxShadow: "0 4px 14px rgba(0,0,0,.35)", touchAction: "manipulation", zIndex: 12 },
   toast: { position: "absolute", top: "calc(56px + env(safe-area-inset-top))", left: "50%", transform: "translateX(-50%)", maxWidth: "88%", background: "rgba(17,24,39,.9)", color: "#fff", padding: "10px 16px", borderRadius: 12, fontSize: 14, textAlign: "center", zIndex: 20 },
   npcMark: { fontSize: 18, lineHeight: 1 },
+  posterBack: { position: "absolute", inset: 0, zIndex: 45, background: "rgba(0,0,0,.85)", display: "flex", flexDirection: "column", alignItems: "center", padding: "10px 8px" },
+  posterTabs: { display: "flex", gap: 6, alignItems: "center", width: "100%", maxWidth: 520, marginBottom: 8 },
+  posterTab: { flex: 1, border: 0, borderRadius: 999, padding: "8px 6px", fontSize: 13, fontWeight: 800, background: "#374151", color: "#e5e7eb" },
+  posterTabOn: { background: "#e6007e", color: "#fff" },
+  posterClose: { border: 0, background: "#f3f4f6", borderRadius: 999, width: 36, height: 36, fontSize: 16, flex: "none" },
+  posterScroll: { flex: 1, width: "100%", overflow: "auto", display: "flex", justifyContent: "center", alignItems: "flex-start", WebkitOverflowScrolling: "touch" },
+  posterImg: { maxWidth: "100%", maxHeight: "100%", objectFit: "contain", borderRadius: 6, boxShadow: "0 6px 24px rgba(0,0,0,.5)" },
+  posterHint: { color: "#d1d5db", fontSize: 12, marginTop: 6 },
   questTag: { color: "#78350f", background: "#fcd34d", fontSize: 11, fontWeight: 800, padding: "1px 8px", borderRadius: 999, border: "1px solid #f59e0b" },
   questChip: { position: "absolute", top: 52, left: 12, zIndex: 6, maxWidth: "70vw", border: 0, borderRadius: 999, padding: "6px 12px", background: "rgba(120,53,15,.88)", color: "#fde68a", fontSize: 12, fontWeight: 800, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
   dialog: { position: "absolute", left: 12, right: 12, bottom: "calc(70px + env(safe-area-inset-bottom))", maxWidth: 520, margin: "0 auto", background: "rgba(17,24,39,.95)", color: "#fff", padding: "16px 18px 12px", borderRadius: 14, border: "2px solid #fbbf24", zIndex: 30 },

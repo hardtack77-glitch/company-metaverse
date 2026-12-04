@@ -14,6 +14,11 @@ const DEFAULT = [
   { icon: "🏆", text: "화면 오른쪽 위 🏆 랭킹에서 이번 주 순위를 확인하세요" },
 ];
 
+const PROMO = [
+  { icon: "🎁", text: "메타버스 오픈 이벤트! 1층 허유경 센터장님께 퀘스트 받고 선물 받자", sub: "퀘스트신·아이템왕·포인트왕·근태왕 · 12/31 마감" },
+  { icon: "🎓", text: "2027 임직원 학위연계프로그램 신청 접수 중", sub: "1차 설명회 12/17 18:10 · 문의 김승현 마스터" },
+];
+
 function wrap(ctx, text, maxW) {
   const lines = [];
   let cur = "";
@@ -89,6 +94,8 @@ export default function NewsTV({ position, rotation = [0, 0, 0], width = 1.17, h
       ...d.champs.map((c) => ({ tag: "이번 주 1위", icon: "🏆", text: `${c.game} ${c.name}님`, sub: c.value })),
     ];
     if (!slides.length) DEFAULT.forEach((x) => slides.push({ tag: "센터 소식", ...x, sub: "" }));
+    // 📢 센터 공지 (항상 함께 돌아감)
+    PROMO.forEach((x, i) => slides.splice(Math.min(slides.length, (i + 1) * 3), 0, { tag: "📢 센터 공지", ...x }));
     let slide;
     const fresh = d.fresh && now - d.freshAt < 8000;
     if (fresh) slide = { tag: "방금 들어온 소식", icon: d.fresh.icon, text: d.fresh.text, sub: "방금" };
@@ -139,7 +146,7 @@ export default function NewsTV({ position, rotation = [0, 0, 0], width = 1.17, h
     ctx.fillStyle = "rgba(0,0,0,0.45)";
     ctx.fillRect(0, H - 80, W, 80);
     const ticker =
-      (d.feed.length ? d.feed.slice(0, 10).map((f) => `${f.icon} ${f.text}`) : DEFAULT.map((f) => `${f.icon} ${f.text}`)).join("      ·      ") +
+      [...PROMO, ...(d.feed.length ? d.feed.slice(0, 10) : DEFAULT)].map((f) => `${f.icon} ${f.text}`).join("      ·      ") +
       "      ·      ";
     ctx.font = `700 34px ${FONT}`;
     ctx.fillStyle = "#fff";
