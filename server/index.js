@@ -14,6 +14,7 @@ import crypto from "crypto";
 import { N as OMOK_N, emptyBoard, isWin, aiMove } from "./omok.js";
 import { EMPATHY_QUESTIONS, EMPATHY_POINTS, EMPATHY_COUNT } from "./empathy.js";
 import { QUESTS, QUEST_BY_ID, QUEST_GIVER, questProgress, questApply, questComplete } from "./quest.js";
+import { createRaid, RAID_CFG } from "./raid.js";
 import { ITEM_CATALOG, SLOTS, drawDart, TREASURE_POINTS, TREASURE_ALL_BONUS, GAME_WIN, GAME_WIN_RULE, gameReward, GAME_KO, newWallet } from "./shop.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -610,7 +611,7 @@ app.get("/admin/users", async (req, res) => {
     .join("");
   res.send(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>회원 목록</title>
 <style>body{font-family:system-ui,sans-serif;margin:16px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #ddd;padding:6px 8px;text-align:left}th{background:#f5f5f5}</style></head>
-<body><h1>👥 회원(내부 임직원) ${users.size}명</h1>${note}<p><a href="/admin/messages?key=${k}">💌 메시지함 보기</a> · <a href="/admin/roster?key=${k}">📋 사원 명단 · 회원 대조</a> · <a href="/admin/promo?key=${k}">🎁 12월 프로모션 현황</a> · <a href="/admin/degree?key=${k}">🎓 학위연계 신청</a></p>
+<body><h1>👥 회원(내부 임직원) ${users.size}명</h1>${note}<p><a href="/admin/messages?key=${k}">💌 메시지함 보기</a> · <a href="/admin/roster?key=${k}">📋 사원 명단 · 회원 대조</a> · <a href="/admin/promo?key=${k}">🎁 12월 프로모션 현황</a> · <a href="/admin/degree?key=${k}">🎓 학위연계 신청</a> · <a href="/admin/raid?key=${k}">🐉 레이드</a></p>
 <table><tr><th>사번</th><th>이름</th><th>명단 대조</th><th>가입일</th><th>마지막 로그인</th><th></th></tr>${rows || "<tr><td colspan=6>아직 가입한 사람이 없어요.</td></tr>"}</table></body></html>`);
 });
 
@@ -694,6 +695,38 @@ function draw(id, n) {
   document.getElementById(id).textContent = "🎉 당첨: " + out.join(", ") + "  (" + new Date().toLocaleString("ko-KR") + " 추첨 · 대상 " + POOLS[id].length + "명)";
 }
 </script></body></html>`);
+});
+
+/* ───────── 🐉 월드 보스 레이드 (테스트) ───────── */
+const raid = createRaid({ io, players, addPoints, pushNews });
+app.get("/admin/raid", (req, res) => {
+  if (!ADMIN_KEY) return res.status(403).send("관리자 키(ADMIN_KEY 환경변수)가 아직 설정되지 않았어요.");
+  if (req.query.key !== ADMIN_KEY) return res.status(403).send("관리자 키가 맞지 않아요.");
+  const k = encodeURIComponent(ADMIN_KEY);
+  let note = "";
+  if (req.query.start) {
+    const err = raid.start({ recruitSec: Number(req.query.recruit) || RAID_CFG.recruitSec });
+    if (!err) return res.redirect(`/admin/raid?key=${k}&started=1`);
+    note = err;
+  }
+  if (req.query.stop) {
+    raid.stop();
+    return res.redirect(`/admin/raid?key=${k}&stopped=1`);
+  }
+  if (req.query.started) note = "✅ 레이드를 시작했어요! 지금부터 참가 모집이에요.";
+  if (req.query.stopped) note = "⏹ 레이드를 중지했어요.";
+  const v = raid.view();
+  const ko = { idle: "대기 중", recruit: "참가 모집", attack: "공격 타임", defense: "수비 타임", end: "결과" }[v.phase];
+  const left = v.endsAt ? Math.max(0, Math.round((v.endsAt - Date.now()) / 1000)) : 0;
+  res.send(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>월드 보스 레이드</title>
+<style>body{font-family:system-ui,sans-serif;margin:16px;max-width:700px}a.b{display:inline-block;padding:10px 16px;border-radius:10px;background:#e6007e;color:#fff;font-weight:700;text-decoration:none;margin:4px 6px 4px 0}a.g{background:#6b7280}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #ddd;padding:5px 8px}</style>
+${v.phase !== "idle" ? '<meta http-equiv="refresh" content="3">' : ""}</head><body>
+<h1>🐉 월드 보스 레이드 (테스트)</h1>${note ? `<p><b>${note}</b></p>` : ""}
+<p>상태: <b>${ko}</b>${v.phase !== "idle" ? ` · 남은 시간 ${left}초 · 턴 ${v.turn || 0}/${v.turns || 3} · 보스 체력 ${v.bossHp ?? "-"} / ${v.bossMax ?? "-"} · 참가 ${v.parts?.length || 0}명` : ""}</p>
+<p><a class="b" href="?key=${k}&start=1">⚔️ 레이드 시작 (모집 ${RAID_CFG.recruitSec}초)</a><a class="b" href="?key=${k}&start=1&recruit=15">⚡ 빠른 테스트 (모집 15초)</a><a class="b g" href="?key=${k}&stop=1" onclick="return confirm('레이드를 중지할까요?')">⏹ 중지</a></p>
+<p style="color:#555;font-size:13px">시작하면 모든 접속자에게 알림이 가고, 1층 로비에서 "⚔️ 레이드 참가"를 누른 사람만 전투에 들어가요. 공격 ${RAID_CFG.attackSec}초 → 수비 ${RAID_CFG.questionsPerTurn}문제 × ${RAID_CFG.turns}턴. 승리 ${RAID_CFG.rewardWin}P · 패배 ${RAID_CFG.rewardLose}P (회원만).</p>
+${v.parts?.length ? `<table><tr><th>참가자</th><th>체력</th><th>명중</th></tr>${v.parts.map((x) => `<tr><td>${escapeHtml(x.name)}</td><td>${x.alive ? x.hp + "%" : "💀 전투 불능"}</td><td>${x.hits}</td></tr>`).join("")}</table>` : ""}
+<p><a href="/admin/users?key=${k}">👥 회원 목록</a> · <a href="/admin/promo?key=${k}">🎁 프로모션</a></p></body></html>`);
 });
 
 /* ───────── 🎓 임직원 학위연계프로그램 신청 (채용담당자 메뉴) ─────────
@@ -1164,6 +1197,7 @@ io.on("connection", (socket) => {
     players.set(socket.id, player);
     socket.join(player.floor);
     syncBuffs(player); // 남아 있는 아이템 효과 복원
+    raid.onRejoin(player); // 레이드 중 다시 접속해도 이어서
     if (member && JSON.stringify(member.look) !== JSON.stringify(player.look)) {
       member.look = player.look; // 회원은 고른 캐릭터를 계정에 저장
       saveUser(member);
@@ -1638,6 +1672,8 @@ io.on("connection", (socket) => {
     console.log(`[학위연계] ${p.name}(${p.empNo}) 신청 접수`);
     reply({ ok: true, message: "신청이 접수됐어요! 담당자가 확인한 뒤 실제로 연락드릴게요. 🎓" });
   });
+
+  raid.bind(socket);
 
   socket.on("questInfo", (_, ack) => {
     const reply = typeof ack === "function" ? ack : () => {};
