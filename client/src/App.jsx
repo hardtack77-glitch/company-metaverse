@@ -7,6 +7,7 @@ import { POSTERS, POSTER_SPOTS } from "./posters.js";
 import InstallButton from "./InstallButton.jsx";
 import NoticePopup, { noticeHiddenToday } from "./NoticePopup.jsx";
 import DegreeApply from "./DegreeApply.jsx";
+import { RaidScene, RaidHud } from "./Raid.jsx";
 import * as THREE from "three";
 import Shop from "./Shop.jsx";
 import Quest from "./Quest.jsx";
@@ -1779,6 +1780,26 @@ export default function App() {
   const [noticeOpen, setNoticeOpen] = useState(false); // 📢 입장 공지 팝업
   const [degreeOpen, setDegreeOpen] = useState(false); // 🎓 학위연계프로그램 신청 창
   const noticeShown = useRef(false);
+  const [raid, setRaid] = useState(null); // 🐉 월드 보스 레이드 상태
+  useEffect(() => {
+    const onState = (v) => setRaid(v);
+    const onPlane = ({ hit }) =>
+      hit && setRaid((r) => (r && r.phase === "attack" ? { ...r, bossHp: Math.max(0, r.bossHp - 1), turnDmg: r.turnDmg + 1 } : r));
+    const onAlert = ({ message }) => showToast(message);
+    socket.on("raidState", onState);
+    socket.on("raidPlane", onPlane);
+    socket.on("raidAlert", onAlert);
+    return () => {
+      socket.off("raidState", onState);
+      socket.off("raidPlane", onPlane);
+      socket.off("raidAlert", onAlert);
+    };
+  }, []); // eslint-disable-line
+  useEffect(() => {
+    if (me?.id) socket.emit("raidState", null, (v) => v && setRaid(v));
+  }, [me?.id]);
+  const raidOn = raid && raid.phase !== "idle";
+  const raidAsking = raidOn && raid.phase === "defense" && raid.parts?.some((p) => p.id === me?.id && p.alive);
   useEffect(() => {
     if (me?.id && !noticeShown.current) {
       noticeShown.current = true; // 접속할 때 한 번만 (층 이동·재연결 때는 안 뜸)
@@ -2012,7 +2033,7 @@ export default function App() {
       : nearbyTarget?.type === "poster"
       ? { type: "poster", data: { kind: nearbyTarget.kind } }
       : null;
-  const modalOpen = !!dialog || elevatorOpen || dartOpen || !!recruiter || !!msgTarget || inboxOpen || photoOpen || !!rpsNpc || !!omokNpc || !!shellNpc || !!reactionNpc || !!empathyNpc || rankOpen || !!baseballNpc || !!memoryNpc || !!shopMode || questOpen || !!posterView || noticeOpen || degreeOpen;
+  const modalOpen = !!dialog || elevatorOpen || dartOpen || !!recruiter || !!msgTarget || inboxOpen || photoOpen || !!rpsNpc || !!omokNpc || !!shellNpc || !!reactionNpc || !!empathyNpc || rankOpen || !!baseballNpc || !!memoryNpc || !!shopMode || questOpen || !!posterView || noticeOpen || degreeOpen || raidAsking;
   const canInteract = nearby?.data && !modalOpen;
 
   /* ── 상호작용 ── */
@@ -2396,6 +2417,7 @@ export default function App() {
         {floorNpcs.map((n) => (
           <Npc key={n.id} npc={n} myPosRef={myPosRef} bubble={gossip?.id === n.id ? gossip.text : null} />
         ))}
+        {raidOn && floor === "1F" && <RaidScene raid={raid} />}
         {POSTER_SPOTS.filter((p) => p.floor === floor).map((p, i) => (
           <WallPoster key={`${floor}-${i}`} spot={p} />
         ))}
@@ -2532,6 +2554,7 @@ export default function App() {
       {!dialog && !recruiter && <ChatLog lines={chatLines} myId={me.id} floor={floor} />}
 
       {msgTarget && <NpcMessage npc={msgTarget} onClose={() => setMsgTarget(null)} />}
+      {raidOn && <RaidHud raid={raid} me={me} floor={floor} onToast={showToast} />}
       {posterView && <PosterViewer kind={posterView} onClose={() => setPosterView(null)} />}
       {degreeOpen && <DegreeApply me={{ name: me.name, empNo: account?.empNo }} onClose={() => setDegreeOpen(false)} />}
       {noticeOpen && <NoticePopup onClose={() => setNoticeOpen(false)} />}

@@ -10,7 +10,8 @@ export const ACTIONS = [
   { id: "dance", emoji: "💃", label: "춤", dur: 4.0 },
   { id: "plane", emoji: "✈️", label: "종이비행기", dur: 1.4 },
 ];
-export const ACTION_MAP = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));
+// 🐉 레이드용 던지기 (동작 메뉴에는 안 보임 · 팔 동작만, 비행기는 레이드 화면이 따로 그림)
+export const ACTION_MAP = Object.fromEntries([...ACTIONS, { id: "throw", emoji: "✈️", label: "던지기", dur: 0.9 }].map((a) => [a.id, a]));
 
 // 지금 동작 중인 사람: 플레이어 id → { type, start(초) }
 const ACTIVE = new Map();
@@ -73,6 +74,7 @@ export function actionPose(type, t, sec) {
         twist: Math.sin(b / 2) * 0.45 * k,
       };
     }
+    case "throw":
     case "plane": {
       // 팔을 뒤로 젖혔다가(0~0.35) 앞으로 휙 던짐(0.35~0.5) → 내림
       const back = t < 0.35 ? ease(t / 0.35) : 1;
